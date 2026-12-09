@@ -25,7 +25,7 @@ st.markdown(
 def load_model(weights_path="unetpp_8ch_100ep_best.pth"):
     # Download the model file from Google Drive on first startup
     if not os.path.exists(weights_path):
-        file_id = "YOUR_GOOGLE_DRIVE_FILE_ID"  # <-- Replace with your actual Drive File ID
+        file_id = "1Bxs-E-napV15S17MJ-JjejH_3go_uF3D"  # <-- Replace with your actual Drive File ID
         url = f"https://drive.google.com/uc?id={file_id}"
         gdown.download(url, weights_path, quiet=False)
 
