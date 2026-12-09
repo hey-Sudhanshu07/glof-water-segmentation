@@ -140,4 +140,4 @@ if image_data is not None:
         ax3.axis("off")
         st.pyplot(fig3)
 else:
-    st.info("👈 Left sidebar se koi 8-channel `.tif` file upload karo ya pre-loaded sample select karo.")
+    st.info("👈 Upload an 8-channel `.tif` file from the left sidebar, or select from the pre-loaded samples.")
