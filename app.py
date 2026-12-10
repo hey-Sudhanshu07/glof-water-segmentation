@@ -1,5 +1,6 @@
 import os
 import io
+import time
 import gdown
 import streamlit as st
 import torch
@@ -10,48 +11,44 @@ import segmentation_models_pytorch as smp
 
 # 1. Page Configuration
 st.set_page_config(
-    page_title="GLOF Monitoring & Early Warning System",
+    page_title="GLOF Monitoring & Water Segmentation",
     page_icon="🏔️",
     layout="wide"
 )
 
-# 2. Custom CSS: Realistic Glacier Wallpaper + Dark Glassmorphism UI
+# 2. Custom CSS: Realistic Glacier Wallpaper + Dark Glassmorphism
 GLACIER_BG_URL = "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1920&q=80"
 
 st.markdown(f"""
     <style>
-    /* Full-page background with dark overlay for readability */
     .stApp {{
-        background: linear-gradient(rgba(8, 15, 28, 0.84), rgba(8, 15, 28, 0.90)),
+        background: linear-gradient(rgba(7, 13, 25, 0.85), rgba(7, 13, 25, 0.92)),
                     url("{GLACIER_BG_URL}");
         background-size: cover;
         background-position: center;
         background-attachment: fixed;
     }}
     
-    /* Glassmorphism styling for KPI Metric Cards */
     div[data-testid="stMetric"] {{
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(100, 200, 255, 0.25);
+        background: rgba(15, 28, 48, 0.65);
+        border: 1px solid rgba(56, 189, 248, 0.30);
         border-radius: 12px;
-        padding: 15px 20px;
-        backdrop-filter: blur(10px);
+        padding: 14px 18px;
+        backdrop-filter: blur(12px);
     }}
     
-    /* Sidebar translucent dark look */
     section[data-testid="stSidebar"] {{
-        background: rgba(10, 18, 32, 0.92);
-        border-right: 1px solid rgba(100, 200, 255, 0.15);
+        background: rgba(9, 16, 30, 0.94);
+        border-right: 1px solid rgba(56, 189, 248, 0.18);
     }}
     
-    /* Hero Header Box */
     .hero-box {{
         background: rgba(15, 30, 52, 0.72);
         border: 1px solid rgba(56, 189, 248, 0.35);
         border-radius: 14px;
-        padding: 20px 25px;
-        margin-bottom: 20px;
-        backdrop-filter: blur(10px);
+        padding: 20px 26px;
+        margin-bottom: 22px;
+        backdrop-filter: blur(12px);
     }}
     </style>
 """, unsafe_allow_html=True)
@@ -59,10 +56,10 @@ st.markdown(f"""
 # Hero Header
 st.markdown("""
     <div class="hero-box">
-        <h1 style="margin:0; color:#E0F2FE;">🏔️ Automated GLOF Monitoring & Water Segmentation</h1>
+        <h1 style="margin:0; color:#E0F2FE; font-size:32px;">🏔️ Automated GLOF Monitoring & Water Segmentation</h1>
         <p style="margin:6px 0 0 0; color:#94A3B8; font-size:15px;">
-            <b>Architecture:</b> 8-Channel Multi-Modal U-Net++ (EfficientNet-B4) &nbsp;|&nbsp;
-            <b>IoU:</b> 88.20% &nbsp;|&nbsp; <b>F1 Score:</b> 93.73% &nbsp;|&nbsp; <b>Pixel Accuracy:</b> 98.87%
+            <b>8-Channel Multi-Modal U-Net++ (EfficientNet-B4)</b> &nbsp;|&nbsp;
+            IoU: <b>88.20%</b> &nbsp;|&nbsp; F1 Score: <b>93.73%</b> &nbsp;|&nbsp; Pixel Accuracy: <b>98.87%</b>
         </p>
     </div>
 """, unsafe_allow_html=True)
@@ -91,7 +88,6 @@ def load_model(weights_path="unetpp_8ch_100ep_best.pth"):
 def preprocess_image(image_array):
     image_tensor = torch.tensor(image_array, dtype=torch.float32)
 
-    # Validate 8-channel input
     if len(image_tensor.shape) != 3:
         raise ValueError(f"Expected a 3D multi-band GeoTIFF, got shape {tuple(image_tensor.shape)}.")
     if image_tensor.shape[-1] == 8:
@@ -106,15 +102,29 @@ def preprocess_image(image_array):
 
     return image_tensor.unsqueeze(0)
 
+# Helper to render clean dark-themed plots with no white borders
+def make_clean_figure(img_data, cmap="gray", vmin=None, vmax=None, overlay=None, alpha=0.5, add_colorbar=False):
+    fig, ax = plt.subplots(figsize=(4.8, 4.8))
+    fig.patch.set_alpha(0.0)
+    ax.patch.set_alpha(0.0)
+    
+    im = ax.imshow(img_data, cmap=cmap, vmin=vmin, vmax=vmax)
+    if overlay is not None:
+        masked = np.ma.masked_where(overlay == 0, overlay)
+        ax.imshow(masked, cmap="cool", alpha=alpha)
+    if add_colorbar:
+        cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+        cbar.ax.yaxis.set_tick_params(color="#CBD5E1", labelsize=8)
+        plt.setp(plt.getp(cbar.ax.axes, 'yticklabels'), color="#CBD5E1")
+    ax.axis("off")
+    plt.tight_layout(pad=0.2)
+    return fig
+
 # 5. Sidebar Controls
 st.sidebar.header("⚙️ Inference Controls")
-threshold = st.sidebar.slider(
-    "Detection Threshold", 0.10, 0.90, 0.50, 0.05,
-    help="Higher = stricter (fewer false positives). Lower = more sensitive."
-)
 
 input_mode = st.sidebar.radio(
-    "Select Input Source:",
+    "Input Source:",
     ["Use Pre-loaded Sample", "Upload 8-Channel .tif File"]
 )
 
@@ -122,7 +132,7 @@ image_data = None
 file_name = ""
 
 if input_mode == "Upload 8-Channel .tif File":
-    uploaded_file = st.sidebar.file_uploader("Upload Sen1Floods11 8-Channel GeoTIFF", type=["tif", "tiff"])
+    uploaded_file = st.sidebar.file_uploader("Upload 8-Channel GeoTIFF", type=["tif", "tiff"])
     if uploaded_file is not None:
         image_data = tiff.imread(uploaded_file)
         file_name = uploaded_file.name
@@ -130,104 +140,118 @@ else:
     sample_dir = "samples"
     if os.path.exists(sample_dir) and len(os.listdir(sample_dir)) > 0:
         sample_files = sorted([f for f in os.listdir(sample_dir) if f.endswith((".tif", ".tiff"))])
-        selected_sample = st.sidebar.selectbox("Choose a sample satellite image:", sample_files)
+        selected_sample = st.sidebar.selectbox("Select Demo Scene:", sample_files)
         if selected_sample:
             image_data = tiff.imread(os.path.join(sample_dir, selected_sample))
             file_name = selected_sample
     else:
-        st.sidebar.warning("No files found in 'samples/' folder. Please upload a .tif file.")
+        st.sidebar.warning("No files in 'samples/' folder. Please upload a .tif file.")
 
 st.sidebar.markdown("---")
-st.sidebar.caption("M.Sc. CS Project | Phase 1: Water Segmentation Engine")
+st.sidebar.subheader("🎛️ Visual & Model Tuning")
 
-# 6. Main Tabs
-tab1 = st.tabs(["🛰️ Live Satellite Inference"])
+threshold = st.sidebar.slider(
+    "Detection Threshold", 0.10, 0.90, 0.50, 0.05,
+    help="Higher = stricter (fewer false positives). Lower = more sensitive."
+)
 
-with tab1:
-    if image_data is not None:
-        st.subheader(f"Analyzing Scene: `{file_name}`")
-        try:
-            with st.spinner("Running 8-Channel Multi-Modal U-Net++ Inference..."):
-                model, device = load_model()
-                input_tensor = preprocess_image(image_data).to(device)
+overlay_alpha = st.sidebar.slider(
+    "Overlay Opacity", 0.10, 0.90, 0.55, 0.05,
+    help="Adjust transparency of the predicted water mask on top of the satellite band."
+)
 
-                with torch.no_grad():
-                    logits = model(input_tensor)
-                    probs = torch.sigmoid(logits).squeeze().numpy()
-                    pred_mask = (probs > threshold).astype(np.float32)
+BAND_OPTIONS = {
+    "Channel 0: Sentinel-1 SAR (VV)": (0, "gray"),
+    "Channel 1: Sentinel-1 SAR (VH)": (1, "gray"),
+    "Channel 2: Optical Band (Green/Red)": (2, "viridis"),
+    "Channel 4: Optical NIR": (4, "magma"),
+    "Channel 5: Optical SWIR": (5, "inferno"),
+    "Channel 6: DEM Elevation": (6, "terrain"),
+}
+selected_band_label = st.sidebar.selectbox("Inspect Input Band (Panel 1):", list(BAND_OPTIONS.keys()))
+band_idx, band_cmap = BAND_OPTIONS[selected_band_label]
 
-            # Calculate Metrics (10m x 10m Sentinel pixel = 100 sq. meters)
-            total_pixels = pred_mask.size
-            water_pixels = int(pred_mask.sum())
-            water_pct = (water_pixels / total_pixels) * 100
-            water_area_sq_km = (water_pixels * 100) / 1e6
+# 6. Main Inference View
+if image_data is not None:
+    try:
+        with st.spinner("Running 8-Channel Multi-Modal U-Net++ Inference..."):
+            start_time = time.time()
+            model, device = load_model()
+            input_tensor = preprocess_image(image_data).to(device)
 
-            # Dynamic Alert Status Banner (Phase 2 Preview)
-            if water_pct >= 25.0:
-                st.error(f"🚨 **HIGH WATER VOLUME DETECTED ({water_pct:.2f}%)** — Elevated surface water extent; flagged for Phase 2 temporal GLOF monitoring.")
-            elif water_pct >= 10.0:
-                st.warning(f"⚠️ **MODERATE WATER COVERAGE ({water_pct:.2f}%)** — Significant water body present; continue scheduled tracking.")
-            else:
-                st.success(f"✅ **NORMAL WATER COVERAGE ({water_pct:.2f}%)** — Within baseline surface water levels.")
+            with torch.no_grad():
+                logits = model(input_tensor)
+                probs = torch.sigmoid(logits).squeeze().numpy()
+                pred_mask = (probs > threshold).astype(np.float32)
+            inference_time = time.time() - start_time
 
-            # KPI Cards
-            col_m1, col_m2, col_m3, col_m4 = st.columns(4)
-            col_m1.metric("Water Coverage", f"{water_pct:.2f}%")
-            col_m2.metric("Detected Water Pixels", f"{water_pixels:,}")
-            col_m3.metric("Est. Surface Area", f"{water_area_sq_km:.3f} km²")
-            col_m4.metric("Active Threshold", f"{threshold:.2f}")
+        # Calculate Real-World Metrics (10m x 10m Sentinel pixel = 100 sq. meters)
+        total_pixels = pred_mask.size
+        water_pixels = int(pred_mask.sum())
+        water_pct = (water_pixels / total_pixels) * 100
+        water_area_sq_km = (water_pixels * 100) / 1e6
 
-            st.markdown("---")
+        # Dynamic Alert Banner
+        if water_pct >= 25.0:
+            st.error(f"🚨 **HIGH WATER VOLUME ({water_pct:.2f}%)** — Elevated surface water extent detected in `{file_name}`.")
+        elif water_pct >= 10.0:
+            st.warning(f"⚠️ **MODERATE WATER COVERAGE ({water_pct:.2f}%)** — Significant water body detected in `{file_name}`.")
+        else:
+            st.success(f"✅ **NORMAL WATER COVERAGE ({water_pct:.2f}%)** — Baseline water levels in `{file_name}`.")
 
-            # 4-Column Visual Analysis (Including SAR + Mask Overlay)
-            sar_vv = input_tensor[0, 0].cpu().numpy()
-            c1, c2, c3, c4 = st.columns(4)
+        # KPI Cards
+        col_m1, col_m2, col_m3, col_m4 = st.columns(4)
+        col_m1.metric("Water Coverage", f"{water_pct:.2f}%")
+        col_m2.metric("Detected Water Pixels", f"{water_pixels:,}")
+        col_m3.metric("Est. Surface Area", f"{water_area_sq_km:.3f} km²")
+        col_m4.metric("Inference Time", f"{inference_time:.2f} s")
 
-            with c1:
-                st.markdown("**1. Sentinel-1 SAR (VV)**")
-                fig1, ax1 = plt.subplots(figsize=(4.5, 4.5))
-                ax1.imshow(sar_vv, cmap="gray")
-                ax1.axis("off")
-                st.pyplot(fig1)
+        st.markdown("---")
 
-            with c2:
-                st.markdown("**2. Probability Heatmap**")
-                fig2, ax2 = plt.subplots(figsize=(4.5, 4.5))
-                ax2.imshow(probs, cmap="jet", vmin=0, vmax=1)
-                ax2.axis("off")
-                st.pyplot(fig2)
+        # 4-Column Visual Grid
+        selected_band_img = input_tensor[0, band_idx].cpu().numpy()
+        sar_vv_img = input_tensor[0, 0].cpu().numpy()
 
-            with c3:
-                st.markdown(f"**3. Binary Mask ({threshold:.2f})**")
-                fig3, ax3 = plt.subplots(figsize=(4.5, 4.5))
-                ax3.imshow(pred_mask, cmap="Blues")
-                ax3.axis("off")
-                st.pyplot(fig3)
+        c1, c2, c3, c4 = st.columns(4)
 
-            with c4:
-                st.markdown("**4. SAR + Mask Overlay**")
-                fig4, ax4 = plt.subplots(figsize=(4.5, 4.5))
-                ax4.imshow(sar_vv, cmap="gray")
-                masked_water = np.ma.masked_where(pred_mask == 0, pred_mask)
-                ax4.imshow(masked_water, cmap="cool", alpha=0.50)
-                ax4.axis("off")
-                st.pyplot(fig4)
+        with c1:
+            st.markdown(f"**1. {selected_band_label.split(': ')[1]}**")
+            fig1 = make_clean_figure(selected_band_img, cmap=band_cmap)
+            st.pyplot(fig1)
+            plt.close(fig1)
 
-            # Downloadable PNG Mask Button
-            buf = io.BytesIO()
-            fig4.savefig(buf, format="png", dpi=200, bbox_inches="tight", pad_inches=0)
-            st.download_button(
-                label="⬇️ Download SAR + Water Overlay (PNG)",
-                data=buf.getvalue(),
-                file_name=f"glof_overlay_{file_name.split('.')[0]}.png",
-                mime="image/png"
-            )
+        with c2:
+            st.markdown("**2. Probability Heatmap**")
+            fig2 = make_clean_figure(probs, cmap="jet", vmin=0, vmax=1, add_colorbar=True)
+            st.pyplot(fig2)
+            plt.close(fig2)
 
-        except ValueError as e:
-            st.error(f"Invalid Input File: {e}")
-        except Exception as e:
-            st.error(f"An error occurred during inference: {e}")
-    else:
-        st.info("👈 Left sidebar se koi pre-loaded sample select karo ya apni 8-channel `.tif` file upload karo.")
+        with c3:
+            st.markdown(f"**3. Binary Mask ({threshold:.2f})**")
+            fig3 = make_clean_figure(pred_mask, cmap="Blues", vmin=0, vmax=1)
+            st.pyplot(fig3)
+            plt.close(fig3)
 
+        with c4:
+            st.markdown("**4. SAR + Water Overlay**")
+            fig4 = make_clean_figure(sar_vv_img, cmap="gray", overlay=pred_mask, alpha=overlay_alpha)
+            st.pyplot(fig4)
 
+        # Download Overlay Result
+        buf = io.BytesIO()
+        fig4.savefig(buf, format="png", dpi=200, bbox_inches="tight", pad_inches=0, facecolor="#070D19")
+        plt.close(fig4)
+
+        st.download_button(
+            label="⬇️ Download SAR + Water Overlay (High-Res PNG)",
+            data=buf.getvalue(),
+            file_name=f"glof_overlay_{file_name.split('.')[0]}.png",
+            mime="image/png"
+        )
+
+    except ValueError as e:
+        st.error(f"Invalid Input File: {e}")
+    except Exception as e:
+        st.error(f"An error occurred during inference: {e}")
+else:
+    st.info("👈 Left sidebar se koi pre-loaded demo scene select karo ya apni 8-channel `.tif` file upload karo.")
