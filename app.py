@@ -141,7 +141,7 @@ st.sidebar.markdown("---")
 st.sidebar.caption("M.Sc. CS Project | Phase 1: Water Segmentation Engine")
 
 # 6. Main Tabs
-tab1, tab2 = st.tabs(["🛰️ Live Satellite Inference", "📊 Model Benchmarks & Architecture"])
+tab1 = st.tabs(["🛰️ Live Satellite Inference"])
 
 with tab1:
     if image_data is not None:
