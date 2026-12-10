@@ -230,20 +230,4 @@ with tab1:
     else:
         st.info("👈 Left sidebar se koi pre-loaded sample select karo ya apni 8-channel `.tif` file upload karo.")
 
-with tab2:
-    st.subheader("📈 Phase 1 Model Evolution (Sen1Floods11 Benchmark)")
-    st.markdown("""
-    | Model Version | Input Channels | Epochs | IoU (Jaccard) | F1 Score (Dice) | Pixel Accuracy | False Positives (Pixels) |
-    | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-    | **1. Baseline U-Net (Eff-B3)** | 2 (SAR VV/VH) | 10 | 29.72% | 45.82% | 80.44% | 1,73,93,952 |
-    | **2. Upgraded U-Net (Eff-B3)** | 2 (SAR VV/VH) | 30 | 76.18% | 86.48% | 97.58% | 11,74,710 |
-    | **3. Multi-Modal U-Net++ (Eff-B4)** | 8 (SAR+Opt+DEM) | 60 | 87.17% | 93.14% | 98.75% | 7,02,446 |
-    | **4. Fine-Tuned U-Net++ (Eff-B4)** | 8 (SAR+Opt+DEM) | 100 | **88.20%** | **93.73%** | **98.87%** | **5,41,337** |
-    """)
-    st.markdown("---")
-    st.markdown("""
-    **Next Phase Roadmap (Phase 2 — Next Semester):**
-    * Automated ingestion of multi-temporal Himalayan glacial lake imagery (Copernicus / ISRO Bhoonidhi).
-    * Time-series surface area change detection ($\Delta$ Area in km²) across pre- and post-monsoon dates.
-    * Agentic AI (LangGraph) automated GLOF early-warning alert dispatch.
-    """)
+
