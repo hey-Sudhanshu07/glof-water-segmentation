@@ -237,6 +237,30 @@ if image_data is not None:
             fig4 = make_clean_figure(sar_vv_img, cmap="gray", overlay=pred_mask, alpha=overlay_alpha)
             st.pyplot(fig4)
 
+        # Color Legend & Visual Interpretation Note
+        st.markdown("""
+            <div style="
+                background: rgba(15, 28, 48, 0.70);
+                border: 1px solid rgba(56, 189, 248, 0.28);
+                border-radius: 12px;
+                padding: 14px 20px;
+                margin-top: 12px;
+                margin-bottom: 16px;
+                backdrop-filter: blur(10px);
+                font-size: 13.5px;
+                color: #CBD5E1;
+                line-height: 1.7;
+            ">
+                <div style="font-weight: 600; color: #38BDF8; margin-bottom: 6px; font-size: 14.5px;">
+                    ℹ️ Visual Guide & Color Legend
+                </div>
+                <div><b>1. Sentinel-1 SAR (Grayscale):</b> <span style="color:#94A3B8;">Dark/Black</span> = Smooth water surface (low radar backscatter) &nbsp;|&nbsp; <span style="color:#F8FAFC;">Bright/White</span> = Land, terrain, or mountain ridges.</div>
+                <div><b>2. Probability Heatmap (Jet):</b> <span style="color:#EF4444; font-weight:600;">Red / Yellow</span> = High water confidence (0.7–1.0) &nbsp;|&nbsp; <span style="color:#22C55E; font-weight:600;">Green</span> = Boundary zone (~0.5) &nbsp;|&nbsp; <span style="color:#3B82F6; font-weight:600;">Dark Blue</span> = Land (0.0–0.3).</div>
+                <div><b>3. Binary Water Mask:</b> <span style="color:#60A5FA; font-weight:600;">Blue</span> = Classified Water (above active threshold) &nbsp;|&nbsp; <span style="color:#F8FAFC; font-weight:600;">White</span> = Non-water / Land.</div>
+                <div><b>4. SAR + Water Overlay:</b> <span style="color:#22D3EE; font-weight:600;">Cyan / Magenta highlight</span> = Predicted water mask mapped directly over the raw SAR terrain for boundary verification.</div>
+            </div>
+        """, unsafe_allow_html=True)
+
         # Download Overlay Result
         buf = io.BytesIO()
         fig4.savefig(buf, format="png", dpi=200, bbox_inches="tight", pad_inches=0, facecolor="#070D19")
@@ -254,4 +278,4 @@ if image_data is not None:
     except Exception as e:
         st.error(f"An error occurred during inference: {e}")
 else:
-    st.info("👈 Left sidebar se koi pre-loaded demo scene select karo ya apni 8-channel `.tif` file upload karo.")
+    st.info("👈 Select a pre-loaded demo scene from the left sidebar, or upload your own 8-channel .tif file.")
